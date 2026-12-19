@@ -1,0 +1,212 @@
+{
+  "entities": {
+    "AdminRecord": {
+      "title": "AdminRecord",
+      "description": "Trusted registry document indicating a user holds administrator privileges.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "format": "email", "maxLength": 200 },
+        "grantedBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "grantedBy", "createdAt"]
+    },
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated user profile and settings for Prince Life staff.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "email": { "type": "string", "format": "email", "maxLength": 200 },
+        "phone": { "type": "string", "maxLength": 40 },
+        "photoURL": { "type": "string", "maxLength": 500 },
+        "role": { "type": "string", "enum": ["admin", "agent"] },
+        "designation": { "type": "string", "maxLength": 100 },
+        "branch": { "type": "string", "maxLength": 120 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "displayName", "email", "role", "createdAt", "updatedAt"]
+    },
+    "Customer": {
+      "title": "Customer",
+      "description": "Policyholder customer record with PII protected by RBAC.",
+      "type": "object",
+      "properties": {
+        "fullName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "email": { "type": "string", "format": "email", "maxLength": 200 },
+        "phone": { "type": "string", "minLength": 5, "maxLength": 30 },
+        "address": { "type": "string", "maxLength": 300 },
+        "city": { "type": "string", "maxLength": 80 },
+        "dateOfBirth": { "type": "string", "maxLength": 20 },
+        "nomineeName": { "type": "string", "maxLength": 120 },
+        "occupation": { "type": "string", "maxLength": 100 },
+        "kycStatus": { "type": "string", "enum": ["Verified", "Pending", "Incomplete"] },
+        "notes": { "type": "string", "maxLength": 1000 },
+        "joinedDate": { "type": "string", "maxLength": 20 },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["fullName", "email", "phone", "kycStatus", "joinedDate", "createdBy", "createdAt", "updatedAt"]
+    },
+    "Agent": {
+      "title": "Agent",
+      "description": "Insurance agent record tracking targets and commission rates.",
+      "type": "object",
+      "properties": {
+        "agentCode": { "type": "string", "minLength": 2, "maxLength": 40, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "fullName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "email": { "type": "string", "format": "email", "maxLength": 200 },
+        "phone": { "type": "string", "minLength": 5, "maxLength": 30 },
+        "photoURL": { "type": "string", "maxLength": 500 },
+        "specialization": { "type": "string", "maxLength": 100 },
+        "commissionRate": { "type": "number", "description": "Percentage 0-50" },
+        "targetAmount": { "type": "number" },
+        "status": { "type": "string", "enum": ["Active", "On Leave", "Inactive"] },
+        "joinedDate": { "type": "string", "maxLength": 20 },
+        "branch": { "type": "string", "maxLength": 100 },
+        "linkedUid": { "type": "string", "maxLength": 128 },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["agentCode", "fullName", "email", "phone", "commissionRate", "targetAmount", "status", "joinedDate", "createdBy", "createdAt", "updatedAt"]
+    },
+    "Policy": {
+      "title": "Policy",
+      "description": "Insurance policy covering any of the eight Prince Life product lines.",
+      "type": "object",
+      "properties": {
+        "policyNumber": { "type": "string", "minLength": 3, "maxLength": 40, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "category": {
+          "type": "string",
+          "enum": [
+            "Life Insurance",
+            "Health Insurance",
+            "Motor Insurance",
+            "Vehicle Insurance",
+            "Term Insurance",
+            "Personal Accident Insurance",
+            "Travel Insurance",
+            "Business Insurance"
+          ]
+        },
+        "planName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "customerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "customerName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "agentId": { "type": "string", "maxLength": 128 },
+        "agentName": { "type": "string", "maxLength": 120 },
+        "sumAssured": { "type": "number" },
+        "premiumAmount": { "type": "number" },
+        "billingCycle": { "type": "string", "enum": ["Monthly", "Quarterly", "Half-Yearly", "Annual"] },
+        "startDate": { "type": "string", "maxLength": 20 },
+        "expiryDate": { "type": "string", "maxLength": 20 },
+        "status": { "type": "string", "enum": ["Active", "Pending Renewal", "Expired", "Cancelled"] },
+        "notes": { "type": "string", "maxLength": 1000 },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["policyNumber", "category", "planName", "customerId", "customerName", "sumAssured", "premiumAmount", "billingCycle", "startDate", "expiryDate", "status", "createdBy", "createdAt", "updatedAt"]
+    },
+    "Payment": {
+      "title": "Payment",
+      "description": "Premium payment transaction and receipt record.",
+      "type": "object",
+      "properties": {
+        "receiptNumber": { "type": "string", "minLength": 3, "maxLength": 40, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "policyId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "policyNumber": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "category": { "type": "string", "maxLength": 60 },
+        "customerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "customerName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "agentId": { "type": "string", "maxLength": 128 },
+        "agentName": { "type": "string", "maxLength": 120 },
+        "amount": { "type": "number" },
+        "dueDate": { "type": "string", "maxLength": 20 },
+        "paidDate": { "type": "string", "maxLength": 20 },
+        "paymentMethod": { "type": "string", "enum": ["UPI", "Bank Transfer", "Card", "Cheque", "Cash"] },
+        "status": { "type": "string", "enum": ["Paid", "Pending", "Overdue"] },
+        "notes": { "type": "string", "maxLength": 500 },
+        "reminderSentAt": { "type": "string", "maxLength": 40 },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["receiptNumber", "policyId", "policyNumber", "customerId", "customerName", "amount", "dueDate", "paymentMethod", "status", "createdBy", "createdAt", "updatedAt"]
+    },
+    "NotificationItem": {
+      "title": "NotificationItem",
+      "description": "Operational reminder or system alert.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "message": { "type": "string", "minLength": 1, "maxLength": 500 },
+        "type": { "type": "string", "enum": ["expiry", "premium", "customer", "payment"] },
+        "priority": { "type": "string", "enum": ["high", "medium", "low"] },
+        "relatedEntityId": { "type": "string", "maxLength": 128 },
+        "relatedEntityType": { "type": "string", "enum": ["policy", "customer", "payment", "agent"] },
+        "isRead": { "type": "boolean" },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "message", "type", "priority", "isRead", "createdBy", "createdAt"]
+    },
+    "BusinessSettings": {
+      "title": "BusinessSettings",
+      "description": "Prince Life global branding and workspace configuration.",
+      "type": "object",
+      "properties": {
+        "companyName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "tagline": { "type": "string", "maxLength": 200 },
+        "dashboardTitle": { "type": "string", "maxLength": 140 },
+        "supportEmail": { "type": "string", "maxLength": 200 },
+        "supportPhone": { "type": "string", "maxLength": 40 },
+        "branchAddress": { "type": "string", "maxLength": 300 },
+        "licenseNumber": { "type": "string", "maxLength": 80 },
+        "currency": { "type": "string", "enum": ["INR", "USD"] },
+        "sampleSeeded": { "type": "boolean" },
+        "updatedBy": { "type": "string", "maxLength": 128 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["companyName", "tagline", "dashboardTitle", "currency", "updatedBy", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/admins/{uid}": {
+      "schema": { "$ref": "AdminRecord" },
+      "description": "Administrator privilege registry documents."
+    },
+    "/users/{uid}": {
+      "schema": { "$ref": "UserProfile" },
+      "description": "Staff user profile documents containing PII restricted to owner or admin."
+    },
+    "/customers/{customerId}": {
+      "schema": { "$ref": "Customer" },
+      "description": "Insurance policyholders restricted to admin or owning creator."
+    },
+    "/agents/{agentId}": {
+      "schema": { "$ref": "Agent" },
+      "description": "Insurance sales agents managed by admin or linked agent account."
+    },
+    "/policies/{policyId}": {
+      "schema": { "$ref": "Policy" },
+      "description": "Insurance policies across all eight product categories."
+    },
+    "/payments/{paymentId}": {
+      "schema": { "$ref": "Payment" },
+      "description": "Premium payment records and receipt history."
+    },
+    "/notifications/{notificationId}": {
+      "schema": { "$ref": "NotificationItem" },
+      "description": "Expiry reminders, premium alerts, new customer and payment due alerts."
+    },
+    "/settings/{settingsId}": {
+      "schema": { "$ref": "BusinessSettings" },
+      "description": "Company branding and workspace configuration."
+    }
+  }
+}

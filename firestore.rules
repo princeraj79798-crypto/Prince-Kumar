@@ -1,0 +1,348 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: default deny everything
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ---- Core Primitives ----
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && (
+        request.auth.token.email_verified == true ||
+        ('phone_number' in request.auth.token && request.auth.token.phone_number is string && request.auth.token.phone_number.size() > 0)
+      );
+    }
+
+    function isOwner(uid) {
+      return isVerified() && request.auth.uid == uid;
+    }
+
+    function isBootstrappedAdmin() {
+      return isSignedIn() && request.auth.token.email_verified == true && request.auth.token.email == 'princeraj7979871606@gmail.com';
+    }
+
+    function isAdmin() {
+      return isBootstrappedAdmin() ||
+        (isVerified() && exists(/databases/$(database)/documents/admins/$(request.auth.uid)));
+    }
+
+    function isValidOptionalString(data, field, maxLen) {
+      return !(field in data) || (data[field] is string && data[field].size() <= maxLen);
+    }
+
+    function isValidEmail(email) {
+      return email is string && email.size() >= 3 && email.size() <= 200
+        && email.matches('^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$');
+    }
+
+    function isOwnerOfCustomer(customerId) {
+      return isValidId(customerId)
+        && exists(/databases/$(database)/documents/customers/$(customerId))
+        && get(/databases/$(database)/documents/customers/$(customerId)).data.createdBy == request.auth.uid;
+    }
+
+    function isOwnerOfPolicy(policyId) {
+      return isValidId(policyId)
+        && exists(/databases/$(database)/documents/policies/$(policyId))
+        && get(/databases/$(database)/documents/policies/$(policyId)).data.createdBy == request.auth.uid;
+    }
+
+    // ---- Validation Blueprints ----
+    function isValidAdminRecord(data) {
+      return data.keys().hasAll(['uid', 'email', 'grantedBy', 'createdAt'])
+        && data.keys().hasOnly(['uid', 'email', 'grantedBy', 'createdAt'])
+        && data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 128 && data.uid.matches('^[a-zA-Z0-9_\\-]+$')
+        && isValidEmail(data.email)
+        && data.grantedBy is string && data.grantedBy.size() >= 1 && data.grantedBy.size() <= 128
+        && data.createdAt is timestamp;
+    }
+
+    function isValidUserProfile(data) {
+      return data.keys().hasAll(['uid', 'displayName', 'email', 'role', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'displayName', 'email', 'phone', 'photoURL', 'role', 'designation', 'branch', 'createdAt', 'updatedAt'])
+        && data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 128 && data.uid.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 120
+        && isValidEmail(data.email)
+        && isValidOptionalString(data, 'phone', 40)
+        && isValidOptionalString(data, 'photoURL', 500)
+        && data.role in ['admin', 'agent']
+        && isValidOptionalString(data, 'designation', 100)
+        && isValidOptionalString(data, 'branch', 120)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCustomer(data) {
+      return data.keys().hasAll(['fullName', 'email', 'phone', 'kycStatus', 'joinedDate', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['fullName', 'email', 'phone', 'address', 'city', 'dateOfBirth', 'nomineeName', 'occupation', 'kycStatus', 'notes', 'joinedDate', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.fullName is string && data.fullName.size() >= 1 && data.fullName.size() <= 120
+        && isValidEmail(data.email)
+        && data.phone is string && data.phone.size() >= 5 && data.phone.size() <= 30
+        && isValidOptionalString(data, 'address', 300)
+        && isValidOptionalString(data, 'city', 80)
+        && isValidOptionalString(data, 'dateOfBirth', 20)
+        && isValidOptionalString(data, 'nomineeName', 120)
+        && isValidOptionalString(data, 'occupation', 100)
+        && data.kycStatus in ['Verified', 'Pending', 'Incomplete']
+        && isValidOptionalString(data, 'notes', 1000)
+        && data.joinedDate is string && data.joinedDate.size() >= 4 && data.joinedDate.size() <= 20
+        && data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 128
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAgent(data) {
+      return data.keys().hasAll(['agentCode', 'fullName', 'email', 'phone', 'commissionRate', 'targetAmount', 'status', 'joinedDate', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['agentCode', 'fullName', 'email', 'phone', 'photoURL', 'specialization', 'commissionRate', 'targetAmount', 'status', 'joinedDate', 'branch', 'linkedUid', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.agentCode is string && data.agentCode.size() >= 2 && data.agentCode.size() <= 40 && data.agentCode.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.fullName is string && data.fullName.size() >= 1 && data.fullName.size() <= 120
+        && isValidEmail(data.email)
+        && data.phone is string && data.phone.size() >= 5 && data.phone.size() <= 30
+        && isValidOptionalString(data, 'photoURL', 500)
+        && isValidOptionalString(data, 'specialization', 100)
+        && data.commissionRate is number && data.commissionRate >= 0 && data.commissionRate <= 50
+        && data.targetAmount is number && data.targetAmount >= 0 && data.targetAmount <= 1000000000
+        && data.status in ['Active', 'On Leave', 'Inactive']
+        && data.joinedDate is string && data.joinedDate.size() >= 4 && data.joinedDate.size() <= 20
+        && isValidOptionalString(data, 'branch', 100)
+        && isValidOptionalString(data, 'linkedUid', 128)
+        && data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 128
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPolicy(data) {
+      return data.keys().hasAll(['policyNumber', 'category', 'planName', 'customerId', 'customerName', 'sumAssured', 'premiumAmount', 'billingCycle', 'startDate', 'expiryDate', 'status', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['policyNumber', 'category', 'planName', 'customerId', 'customerName', 'agentId', 'agentName', 'sumAssured', 'premiumAmount', 'billingCycle', 'startDate', 'expiryDate', 'status', 'notes', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.policyNumber is string && data.policyNumber.size() >= 3 && data.policyNumber.size() <= 40 && data.policyNumber.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.category in [
+          'Life Insurance',
+          'Health Insurance',
+          'Motor Insurance',
+          'Vehicle Insurance',
+          'Term Insurance',
+          'Personal Accident Insurance',
+          'Travel Insurance',
+          'Business Insurance'
+        ]
+        && data.planName is string && data.planName.size() >= 1 && data.planName.size() <= 120
+        && data.customerId is string && data.customerId.size() >= 1 && data.customerId.size() <= 128
+        && data.customerName is string && data.customerName.size() >= 1 && data.customerName.size() <= 120
+        && isValidOptionalString(data, 'agentId', 128)
+        && isValidOptionalString(data, 'agentName', 120)
+        && data.sumAssured is number && data.sumAssured >= 0 && data.sumAssured <= 10000000000
+        && data.premiumAmount is number && data.premiumAmount >= 0 && data.premiumAmount <= 100000000
+        && data.billingCycle in ['Monthly', 'Quarterly', 'Half-Yearly', 'Annual']
+        && data.startDate is string && data.startDate.size() >= 4 && data.startDate.size() <= 20
+        && data.expiryDate is string && data.expiryDate.size() >= 4 && data.expiryDate.size() <= 20
+        && data.expiryDate >= data.startDate
+        && data.status in ['Active', 'Pending Renewal', 'Expired', 'Cancelled']
+        && isValidOptionalString(data, 'notes', 1000)
+        && data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 128
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPayment(data) {
+      return data.keys().hasAll(['receiptNumber', 'policyId', 'policyNumber', 'customerId', 'customerName', 'amount', 'dueDate', 'paymentMethod', 'status', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['receiptNumber', 'policyId', 'policyNumber', 'category', 'customerId', 'customerName', 'agentId', 'agentName', 'amount', 'dueDate', 'paidDate', 'paymentMethod', 'status', 'notes', 'reminderSentAt', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.receiptNumber is string && data.receiptNumber.size() >= 3 && data.receiptNumber.size() <= 40 && data.receiptNumber.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.policyId is string && data.policyId.size() >= 1 && data.policyId.size() <= 128
+        && data.policyNumber is string && data.policyNumber.size() >= 1 && data.policyNumber.size() <= 40
+        && isValidOptionalString(data, 'category', 60)
+        && data.customerId is string && data.customerId.size() >= 1 && data.customerId.size() <= 128
+        && data.customerName is string && data.customerName.size() >= 1 && data.customerName.size() <= 120
+        && isValidOptionalString(data, 'agentId', 128)
+        && isValidOptionalString(data, 'agentName', 120)
+        && data.amount is number && data.amount > 0 && data.amount <= 100000000
+        && data.dueDate is string && data.dueDate.size() >= 4 && data.dueDate.size() <= 20
+        && isValidOptionalString(data, 'paidDate', 20)
+        && data.paymentMethod in ['UPI', 'Bank Transfer', 'Card', 'Cheque', 'Cash']
+        && data.status in ['Paid', 'Pending', 'Overdue']
+        && isValidOptionalString(data, 'notes', 500)
+        && isValidOptionalString(data, 'reminderSentAt', 40)
+        && data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 128
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidNotification(data) {
+      return data.keys().hasAll(['title', 'message', 'type', 'priority', 'isRead', 'createdBy', 'createdAt'])
+        && data.keys().hasOnly(['title', 'message', 'type', 'priority', 'relatedEntityId', 'relatedEntityType', 'isRead', 'createdBy', 'createdAt'])
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 140
+        && data.message is string && data.message.size() >= 1 && data.message.size() <= 500
+        && data.type in ['expiry', 'premium', 'customer', 'payment']
+        && data.priority in ['high', 'medium', 'low']
+        && isValidOptionalString(data, 'relatedEntityId', 128)
+        && (!('relatedEntityType' in data) || data.relatedEntityType in ['policy', 'customer', 'payment', 'agent'])
+        && data.isRead is bool
+        && data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 128
+        && data.createdAt is timestamp;
+    }
+
+    function isValidSettings(data) {
+      return data.keys().hasAll(['companyName', 'tagline', 'dashboardTitle', 'currency', 'updatedBy', 'updatedAt'])
+        && data.keys().hasOnly(['companyName', 'tagline', 'dashboardTitle', 'supportEmail', 'supportPhone', 'branchAddress', 'licenseNumber', 'currency', 'sampleSeeded', 'updatedBy', 'updatedAt'])
+        && data.companyName is string && data.companyName.size() >= 1 && data.companyName.size() <= 100
+        && data.tagline is string && data.tagline.size() <= 200
+        && data.dashboardTitle is string && data.dashboardTitle.size() <= 140
+        && isValidOptionalString(data, 'supportEmail', 200)
+        && isValidOptionalString(data, 'supportPhone', 40)
+        && isValidOptionalString(data, 'branchAddress', 300)
+        && isValidOptionalString(data, 'licenseNumber', 80)
+        && data.currency in ['INR', 'USD']
+        && (!('sampleSeeded' in data) || data.sampleSeeded is bool)
+        && data.updatedBy is string && data.updatedBy.size() >= 1 && data.updatedBy.size() <= 128
+        && data.updatedAt is timestamp;
+    }
+
+    // ---- Collection Rules ----
+    match /admins/{uid} {
+      allow get: if isValidId(uid) && (isOwner(uid) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isValidId(uid) && isValidAdminRecord(incoming())
+        && incoming().uid == uid
+        && incoming().grantedBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && (isAdmin() || (isBootstrappedAdmin() && uid == request.auth.uid));
+      allow update: if false;
+      allow delete: if isValidId(uid) && isAdmin() && uid != request.auth.uid
+        && existing().email != 'princeraj7979871606@gmail.com';
+    }
+
+    match /users/{uid} {
+      allow get: if isValidId(uid) && (isOwner(uid) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isValidId(uid) && isValidUserProfile(incoming())
+        && incoming().uid == uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && isOwner(uid)
+        && (incoming().role == 'agent' || isBootstrappedAdmin());
+      allow update: if isValidId(uid) && isValidUserProfile(incoming())
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (isOwner(uid) && incoming().role == existing().role && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'phone', 'photoURL', 'designation', 'branch', 'updatedAt'])) ||
+          (isAdmin() && (existing().email != 'princeraj7979871606@gmail.com' || incoming().role == 'admin') && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'phone', 'photoURL', 'role', 'designation', 'branch', 'updatedAt']))
+        );
+      allow delete: if isValidId(uid) && isAdmin() && uid != request.auth.uid
+        && existing().email != 'princeraj7979871606@gmail.com';
+    }
+
+    match /customers/{customerId} {
+      allow get: if isValidId(customerId) && (isAdmin() || (isVerified() && existing().createdBy == request.auth.uid));
+      allow list: if isAdmin() || (isVerified() && existing().createdBy == request.auth.uid);
+      allow create: if isValidId(customerId) && isVerified() && isValidCustomer(incoming())
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(customerId) && isValidCustomer(incoming())
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (isAdmin() || (isVerified() && existing().createdBy == request.auth.uid))
+        && incoming().diff(existing()).affectedKeys().hasOnly(['fullName', 'email', 'phone', 'address', 'city', 'dateOfBirth', 'nomineeName', 'occupation', 'kycStatus', 'notes', 'joinedDate', 'updatedAt']);
+      allow delete: if isValidId(customerId) && (isAdmin() || (isVerified() && existing().createdBy == request.auth.uid));
+    }
+
+    match /agents/{agentId} {
+      allow get: if isValidId(agentId) && (isAdmin() || (isVerified() && (existing().createdBy == request.auth.uid || existing().linkedUid == request.auth.uid)));
+      allow list: if isAdmin() || (isVerified() && (existing().createdBy == request.auth.uid || existing().linkedUid == request.auth.uid));
+      allow create: if isValidId(agentId) && isVerified() && isValidAgent(incoming())
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && isAdmin();
+      allow update: if isValidId(agentId) && isValidAgent(incoming())
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['agentCode', 'fullName', 'email', 'phone', 'photoURL', 'specialization', 'commissionRate', 'targetAmount', 'status', 'joinedDate', 'branch', 'linkedUid', 'updatedAt'])) ||
+          (isVerified() && existing().linkedUid == request.auth.uid && incoming().diff(existing()).affectedKeys().hasOnly(['phone', 'photoURL', 'branch', 'updatedAt']))
+        );
+      allow delete: if isValidId(agentId) && isAdmin();
+    }
+
+    match /policies/{policyId} {
+      allow get: if isValidId(policyId) && (isAdmin() || (isVerified() && existing().createdBy == request.auth.uid));
+      allow list: if isAdmin() || (isVerified() && existing().createdBy == request.auth.uid);
+      allow create: if isValidId(policyId) && isVerified() && isValidPolicy(incoming())
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (isAdmin() || isOwnerOfCustomer(incoming().customerId));
+      allow update: if isValidId(policyId) && isValidPolicy(incoming())
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (isAdmin() || (isVerified() && existing().createdBy == request.auth.uid && incoming().customerId == existing().customerId))
+        && incoming().diff(existing()).affectedKeys().hasOnly(['policyNumber', 'category', 'planName', 'customerId', 'customerName', 'agentId', 'agentName', 'sumAssured', 'premiumAmount', 'billingCycle', 'startDate', 'expiryDate', 'status', 'notes', 'updatedAt']);
+      allow delete: if isValidId(policyId) && (isAdmin() || (isVerified() && existing().createdBy == request.auth.uid));
+    }
+
+    match /payments/{paymentId} {
+      allow get: if isValidId(paymentId) && (isAdmin() || (isVerified() && existing().createdBy == request.auth.uid));
+      allow list: if isAdmin() || (isVerified() && existing().createdBy == request.auth.uid);
+      allow create: if isValidId(paymentId) && isVerified() && isValidPayment(incoming())
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (isAdmin() || isOwnerOfPolicy(incoming().policyId));
+      allow update: if isValidId(paymentId) && isValidPayment(incoming())
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (isAdmin() || (isVerified() && existing().createdBy == request.auth.uid && incoming().policyId == existing().policyId && incoming().customerId == existing().customerId))
+        && incoming().diff(existing()).affectedKeys().hasOnly(['receiptNumber', 'policyId', 'policyNumber', 'category', 'customerId', 'customerName', 'agentId', 'agentName', 'amount', 'dueDate', 'paidDate', 'paymentMethod', 'status', 'notes', 'reminderSentAt', 'updatedAt']);
+      allow delete: if isValidId(paymentId) && (isAdmin() || (isVerified() && existing().createdBy == request.auth.uid));
+    }
+
+    match /notifications/{notificationId} {
+      allow get: if isValidId(notificationId) && (isAdmin() || (isVerified() && existing().createdBy == request.auth.uid));
+      allow list: if isAdmin() || (isVerified() && existing().createdBy == request.auth.uid);
+      allow create: if isValidId(notificationId) && isVerified() && isValidNotification(incoming())
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time;
+      allow update: if isValidId(notificationId) && isValidNotification(incoming())
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && (isAdmin() || (isVerified() && existing().createdBy == request.auth.uid))
+        && incoming().diff(existing()).affectedKeys().hasOnly(['isRead']);
+      allow delete: if isValidId(notificationId) && (isAdmin() || (isVerified() && existing().createdBy == request.auth.uid));
+    }
+
+    match /settings/{settingsId} {
+      allow get: if isValidId(settingsId) && (isAdmin() || (isVerified() && settingsId == 'prince_life_config'));
+      allow list: if isAdmin();
+      allow create: if isValidId(settingsId) && isAdmin() && isValidSettings(incoming())
+        && incoming().updatedBy == request.auth.uid
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(settingsId) && isAdmin() && isValidSettings(incoming())
+        && incoming().updatedBy == request.auth.uid
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['companyName', 'tagline', 'dashboardTitle', 'supportEmail', 'supportPhone', 'branchAddress', 'licenseNumber', 'currency', 'sampleSeeded', 'updatedBy', 'updatedAt']);
+      allow delete: if false;
+    }
+  }
+}

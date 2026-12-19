@@ -1,0 +1,6 @@
+{
+  "name": "PRINCE LIFE Insurance Management System",
+  "description": "Your Life, Your Future, Our Protection. Modern insurance management dashboard for policies, customers, agents, payments, receipts, analytics, and role-based administration.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
